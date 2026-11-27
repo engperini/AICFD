@@ -54,6 +54,7 @@ SHIPPED = (
     "39CRA150",
     "CA80NEVGT",
     "CA80NPVG6",
+    "CA80NPVGT",
     "DFWA5560",
     "FWCV36L2F",
     "FWCV40L2F",

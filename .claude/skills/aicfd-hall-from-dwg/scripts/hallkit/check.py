@@ -72,7 +72,7 @@ def run(stl_path: str, sidecar_path: str, cell) -> list[str]:
     # facets: normals on an axis, boxes 12, panels 2, grid
     for s in S:
         nf = len(s["facets"])
-        is_box = s["type"] in ("hall", "rack", "unit")
+        is_box = s["type"] in ("hall", "rack", "unit", "obstacle")
         if is_box and nf != 12:
             fails.append(f"{s['name']}: a box needs 12 facets, has {nf}")
         if not is_box and nf != 2:
@@ -101,13 +101,22 @@ def run(stl_path: str, sidecar_path: str, cell) -> list[str]:
 
     racks = by["rack"]
     units = by["unit"]
-    panels = [s for s in S if s["type"] not in ("hall", "rack", "unit")]
+    panels = [s for s in S if s["type"] not in ("hall", "rack", "unit", "obstacle")]
+    # an obstacle stands beside the cabinets and the units, never in one; a
+    # SEALED position is on the row line like a cabinet, so it also closes a
+    # lid's edge and no panel passes through it (AICFD ADR-143)
+    obstacles = by["obstacle"]
+    sealed = [o for o in obstacles if o["attr"] == "sealed"]
+    for o in obstacles:
+        for other in racks + units:
+            if _ov(o["bbox"], other["bbox"], (0, 1, 2)):
+                fails.append(f"{o['name']} overlaps {other['name']}")
     for r in racks:
         if r["attr"] not in ("+x", "-x", "+y", "-y"):
             fails.append(f"{r['name']}: no front")
     racks_f = [r for r in racks if r["attr"] in ("+x", "-x", "+y", "-y")]
-    for i, a in enumerate(racks):
-        for b in racks[i + 1:]:
+    for i, a in enumerate(racks + sealed):
+        for b in (racks + sealed)[i + 1:]:
             if _ov(a["bbox"], b["bbox"], (0, 1, 2)):
                 fails.append(f"{a['name']} overlaps {b['name']}")
         for u in units:
@@ -192,7 +201,7 @@ def run(stl_path: str, sidecar_path: str, cell) -> list[str]:
     for lid in by["lid"]:
         lb = lid["bbox"]
         for edge in (lb[1], lb[4]):
-            on_face = any(abs(r["bbox"][1] - edge) < 1e-6 or abs(r["bbox"][4] - edge) < 1e-6 for r in racks) \
+            on_face = any(abs(r["bbox"][1] - edge) < 1e-6 or abs(r["bbox"][4] - edge) < 1e-6 for r in racks + sealed) \
                 or any(abs(w["bbox"][1] - edge) < 1e-6 and abs(w["bbox"][4] - w["bbox"][1]) < 1e-9 for w in walls) \
                 or (hall_b is not None and (abs(hall_b[1] - edge) < 1e-6 or abs(hall_b[4] - edge) < 1e-6))
             if not on_face:
@@ -215,7 +224,7 @@ def run(stl_path: str, sidecar_path: str, cell) -> list[str]:
         lb = lid["bbox"]
         for edge in (lb[1], lb[4]):
             xs = []
-            for r in racks:
+            for r in racks + sealed:
                 if abs(r["bbox"][1] - edge) < 1e-6 or abs(r["bbox"][4] - edge) < 1e-6:
                     xs.append((r["bbox"][0], r["bbox"][3]))
             for b in by["blank"]:

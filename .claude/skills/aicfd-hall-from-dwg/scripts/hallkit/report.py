@@ -62,6 +62,18 @@ def write(m: dict, counts: dict, path: str, source_file: str, fails: list[str]) 
     for p in m.get("plenums", []):
         A(f"  supply plenum {p['side']}: {p['depth']:.1f} m between the units' leaf at x = {p['divider_at']:.1f} and the hall's wall at "
           f"x = {p['wall_at']:.1f}; {p.get('grilles', 0)} supply grilles {p.get('grille_size', (0, 0))[0]:g} x {p.get('grille_size', (0, 0))[1]:g} m in the wall ({p.get('how', '')})")
+    obs = m.get("obstacles", [])
+    sealed = [r["id"] for row in m["rows"] for r in row["racks"] if r.get("sealed")]
+    banded = [r["id"] for row in m["rows"] for r in row["racks"] if r.get("heat_top_m")]
+    if obs or sealed:
+        kinds = {}
+        for o in obs:
+            kinds[o["what"]] = kinds.get(o["what"], 0) + 1
+        A(f"  solid obstacles: " + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
+          + (f"{', ' if kinds else ''}{len(sealed)} positions at 0 kW sealed" if sealed else "")
+          + " -- no air through them (AICFD ADR-143)")
+    if banded:
+        A(f"  heat at the top of the cabinet: {len(banded)} network cabinets, top {next(r['heat_top_m'] for row in m['rows'] for r in row['racks'] if r.get('heat_top_m')):g} m: {', '.join(banded)}")
     A(f"  cage: {len(m['cage']['panels'])} panel(s), {m['cage']['construction']}, deck to ceiling")
     A(f"  containment: {len(m['lids'])} lids, {len(m.get('chimneys', []))} chimney panels, {len(m['doors'])} doors, {len(m['closures'])} end panels, {len(m.get('blanks', []))} blank panels on the row lines")
     A("  solids written: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))

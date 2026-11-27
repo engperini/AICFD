@@ -175,7 +175,14 @@ format) is the safer input when the user can make one.
   unit (`402kW(S)`); `fanwall.sizes` gives each size its airflow and the
   sidecar names the units that differ from the commonest one in
   `fanwall.units` (AICFD ADR-139).
-- **Left out, on the record**: PDUs, RPPs, panels, columns, furniture --
+- **Columns and sealed positions** (AICFD ADR-143): `obstacles.layers` names
+  the layers whose closed rectangles are columns or piers; each becomes an
+  `obstacle:` block slab to slab, on the grid, and one the grid puts into a
+  cabinet or a unit is an alert, not a solid. `racks.zero_kw: sealed` writes
+  every 0 kW position as a sealed block instead of a breathing cabinet, and
+  `racks.network_heat_top_m` releases an air-cooled network cabinet's load
+  in its top band (ADR-144).
+- **Left out, on the record**: PDUs, RPPs, panels, unnamed columns, furniture --
   every closed rectangle inside the envelope that nothing claimed is
   listed under LEFT OUT.
 

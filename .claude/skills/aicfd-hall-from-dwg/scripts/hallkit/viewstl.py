@@ -70,7 +70,13 @@ def groups(m: dict) -> dict[str, list[str]]:
         front = "+y" if row["front"] > 0 else "-y"
         for r in row["racks"]:
             q = r["rect"]
+            if r.get("sealed"):
+                add("obstacles", stl.box(f"obstacle:{r['id']}:sealed", (q[0], q[1], floor, q[2], q[3], H["rack_top"])))
+                continue
             add("racks", stl.box(f"rack:{r['id']}:{front}", (q[0], q[1], floor, q[2], q[3], H["rack_top"])))
+    for o in m.get("obstacles", []):
+        q = o["rect"]
+        add("obstacles", stl.box(f"obstacle:{o['id']}:{o['what']}", (q[0], q[1], o["z"][0], q[2], q[3], o["z"][1])))
     for u in m["units"]:
         add("units", stl.box(f"unit:{u['id']}" + (f":{u['dir']}" if u.get("dir") else ""), u["box"]))
     for c in m.get("chimneys", []):

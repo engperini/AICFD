@@ -20,6 +20,7 @@ COLOURS = {  # per view group, RGB 0..1
     "cage": (0.62, 0.42, 0.85), "walls": (0.62, 0.62, 0.62), "mesh": (0.80, 0.80, 0.80),
     "deck": (0.91, 0.91, 0.91), "slab": (0.80, 0.80, 0.80), "ceiling": (0.85, 0.85, 0.85),
     "supplies": (0.35, 0.62, 0.90), "partition": (0.36, 0.36, 0.36), "blind": (0.70, 0.70, 0.70),
+    "obstacles": (0.24, 0.24, 0.23), "sealed": (0.54, 0.52, 0.50),
 }
 LIGHT = np.array([-0.4, -0.5, 0.75])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
@@ -54,7 +55,12 @@ def _boxes(m: dict, drop=("ceiling",)):
     for row in m["rows"]:
         for r in row["racks"]:
             q = r["rect"]
-            out.append(((q[0], q[1], floor, q[2], q[3], H["rack_top"]), "racks"))
+            out.append(((q[0], q[1], floor, q[2], q[3], H["rack_top"]), "sealed" if r.get("sealed") else "racks"))
+    for o in m.get("obstacles", []):
+        q = o["rect"]
+        # below the false ceiling only: the view drops the ceiling to look in
+        top = o["z"][1] if "ceiling" not in drop else min(o["z"][1], H["ceiling"])
+        out.append(((q[0], q[1], o["z"][0], q[2], q[3], top), "obstacles"))
     for c in m.get("chimneys", []):
         out.append((viewstl._plate_y(c["at"], c["lo"], c["hi"], c["z"][0], c["z"][1]), "containment"))
     for u in m["units"]:
@@ -186,7 +192,7 @@ def preview(m: dict, path: str, title: str) -> None:
         ax.set_axis_off()
         ax.set_title(sub, fontsize=8, loc="left")
     handles = [Patch(fc=COLOURS[k], ec="#555", label=lbl) for k, lbl in (
-        ("racks", "cabinets"), ("containment", "containment: lids, doors, end panels"), ("blank", "blank panels (row line)"),
+("racks", "cabinets"), ("obstacles", "columns / piers"), ("sealed", "positions sealed (0 kW)"), ("containment", "containment: lids, doors, end panels"), ("blank", "blank panels (row line)"),
         ("tiles", "floor tiles (on the deck)"), ("grilles", "return grilles (under the ceiling, drawn floating)"),
         ("cage", "cage panels"), ("units", "cooling units"), ("walls", "dividing walls (mesh below deck, lighter)"),
         ("supplies", "supply grilles in the plenum wall"), ("partition", "wall between two halls"), ("blind", "blind floor plates (solid deck)"))

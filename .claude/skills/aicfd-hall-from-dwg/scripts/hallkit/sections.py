@@ -58,11 +58,15 @@ def longitudinal(ax, m, x_cut):
         for r in row["racks"]:
             q = r["rect"]
             if _hits(q, 0, x_cut):
-                ax.add_patch(Rectangle((q[1], H.get("floor", H["deck"])), q[3] - q[1], H["rack_top"] - H.get("floor", H["deck"]), fc=C["rack"][0], ec=C["rack"][1], lw=0.8, zorder=4))
+                ax.add_patch(Rectangle((q[1], H.get("floor", H["deck"])), q[3] - q[1], H["rack_top"] - H.get("floor", H["deck"]), fc="#8a8580" if r.get("sealed") else C["rack"][0], ec=C["rack"][1], lw=0.8, hatch="////" if r.get("sealed") else None, zorder=4))
                 fy = q[3] if row["front"] > 0 else q[1]
                 ax.plot([fy, fy], [H.get("floor", H["deck"]), H["rack_top"]], color="#111", lw=1.2, ls=(0, (2, 1)), zorder=5)  # intake face marker, not a panel
                 ax.text((q[1] + q[3]) / 2, H.get("floor", H["deck"]) + 0.3, r["id"], fontsize=5, ha="center", rotation=90, color="#5a0f0f", zorder=6)
         ax.text((row["band"][0] + row["band"][1]) / 2, H["rack_top"] + 0.12, row["id"], fontsize=6.5, ha="center", fontweight="bold", color="#5a0f0f")
+    for o in m.get("obstacles", []):
+        q = o["rect"]
+        if _hits(q, 0, x_cut):
+            ax.add_patch(Rectangle((q[1], o["z"][0]), q[3] - q[1], o["z"][1] - o["z"][0], fc="#3d3c3a", ec="#111", lw=0.5, zorder=5))
     for lid in m["lids"]:
         r = lid["rect"]
         if _hits(r, 0, x_cut):
@@ -148,7 +152,11 @@ def cross(ax, m, y_cut, label):
         for r in row["racks"]:
             q = r["rect"]
             if _hits(q, 1, y_cut):
-                ax.add_patch(Rectangle((q[0], H.get("floor", H["deck"])), q[2] - q[0], H["rack_top"] - H.get("floor", H["deck"]), fc=C["rack"][0], ec=C["rack"][1], lw=0.6, zorder=4))
+                ax.add_patch(Rectangle((q[0], H.get("floor", H["deck"])), q[2] - q[0], H["rack_top"] - H.get("floor", H["deck"]), fc="#8a8580" if r.get("sealed") else C["rack"][0], ec=C["rack"][1], lw=0.6, hatch="////" if r.get("sealed") else None, zorder=4))
+    for o in m.get("obstacles", []):
+        q = o["rect"]
+        if _hits(q, 1, y_cut):
+            ax.add_patch(Rectangle((q[0], o["z"][0]), q[2] - q[0], o["z"][1] - o["z"][0], fc="#3d3c3a", ec="#111", lw=0.5, zorder=5))
     for lid in m["lids"]:
         r = lid["rect"]
         if _hits(r, 1, y_cut):

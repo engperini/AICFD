@@ -68,6 +68,7 @@ class Extracted:
     transposed: bool = False
     partitions: list[dict] = field(default_factory=list)   # {"id","rect","top","below_deck","door"}: walls between two halls
     partition_candidates: list[tuple] = field(default_factory=list)   # (rect, layer): thin shapes crossing the hall
+    obstacles: list[dict] = field(default_factory=list)   # {"rect","layer","what"}: columns, piers (AICFD ADR-143)
 
 
 def _anchor(dwg: Drawing, hall_name: str | None, anchor_xy) -> tuple[float, float]:
@@ -348,6 +349,30 @@ def extract(dwg: Drawing, ref: dict, answers: dict) -> Extracted:
     _unit_capacities(ex.units, inside)
     _fronts(ex.racks, inside)
     _loads(ex.racks, inside, ex)
+
+    # OBSTACLES: closed rectangles on the layers answers.yaml names -- the
+    # structural columns, the masonry piers -- in or against the envelope.
+    # A layer is named because a column is a 0,5 m square and so is many a
+    # thing that is not one; the size cap keeps a wall drawn on the same layer
+    # out. One block per position: drafts carry each column two or three
+    # times over (AICFD ADR-143).
+    ob = answers.get("obstacles") or {}
+    ob_layers = ob.get("layers") or {}
+    if isinstance(ob_layers, (list, tuple)):
+        ob_layers = {name: "column" for name in ob_layers}
+    max_size = float(ob.get("max_size_m", 2.0))
+    seen_ob = set()
+    for i, (r, layer) in enumerate(dwg.rects):
+        if i in used or layer not in ob_layers:
+            continue
+        if not geom.contains(envelope, r, 0.5) or geom.width(r) > max_size or geom.height(r) > max_size:
+            continue
+        key = tuple(round(v, 2) for v in r)
+        used.add(i)
+        if key in seen_ob:
+            continue
+        seen_ob.add(key)
+        ex.obstacles.append({"rect": r, "layer": layer, "what": str(ob_layers[layer])})
 
     # leftovers: closed rectangles inside the envelope that nothing claimed, grouped by size and layer
     left = Counter()

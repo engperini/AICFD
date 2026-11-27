@@ -1,0 +1,54 @@
+# Vertiv Liebert CWA CA80NPVGT — fan wall unit.
+#
+# ONE manufacturer selection, which is all a unit needs: the coil is recovered
+# from it and answers at any return air the room really produces (ADR-063).
+# Validating that extrapolation is the engineer's, and the report says so.
+#
+# Selection: Vertiv GRS selection tool v2.9.2609 (unit model CA80_v1), printed
+# 2026-10-16. 661 m, 37.5 °C dry bulb / 30% RH entering air, 100 Pa ESP,
+# 20/30 °C water, fans at 73.8% speed, 380-400V/3ph/60Hz.
+#
+# Three independent checks (ADR-071):
+#   air    108,200 m3/h from 37.5 to 23.4 °C at 661 m  ->  447.7 kW  (-0.1%)
+#   water  665.66 l/min over a 10 K rise               ->  463.5 kW  (-0.2% of the 464.6 gross)
+#   gross less the 16.5 kW of unit power               ->  448.1 kW  ( 0.0%)
+#
+# THE SAME FRAME AS CA80NEVGT, A DIFFERENT SELECTION. That one is selected at
+# 140,165 m3/h and 150 Pa with the High Static Fan-HE module at 99.1% speed;
+# this one at 108,200 m3/h and 100 Pa with the HP module at 73.8%. Keep both;
+# a case names the one its plant will really run.
+#
+# Its "Unit Airflow Rate" of standard air (92,615 m3/h) is the same mass as the
+# return airflow to 2%; the energy balance runs on `Unit Return Airflow`.
+#
+# THE SHEET STATES NO MINIMUM AIRFLOW. The family brochure (Liebert CWA, EMEA,
+# rev. 3, 02/2023) gives the CA80 an airflow range of 45,000-150,000 m3/h, at
+# its own rating point (EC Fan Advance-HE, 20 Pa ESP); the HP module's floor is
+# the manufacturer's to confirm. A case that runs this unit below the selection
+# says which figure it took.
+#
+# NO CURVE. The sheet gives the one point the unit was selected to overcome;
+# the fan check holds the room to that point until the P-Q curve is given.
+model: CA80NPVGT
+family: Vertiv Liebert CWA
+
+size: [3.96, 1.48, 3.67]      # width x depth x height, metres
+weight_kg: 3000
+fans:
+  count: 8
+  type: Backward Curve Blower
+  module: High Static Fan-HP
+  modulation: 73.8            # % of full speed, at the selection point
+selection:
+  elevation_m: 661
+  esp_pa: 100                 # external static pressure
+  entering_water_c: 20
+  leaving_water_c: 30
+  entering_air_rh: 30         # %
+  water_flow_lh: 39940        # 665.66 l/min, stated (ADR-069)
+design:
+  return_c: 37.5              # air the unit RECEIVES, dry bulb
+  supply_c: 23.4              # supply air off the unit, dry bulb (67.3% RH)
+  airflow_m3h: 108200         # unit return airflow, actual air at 661 m
+  nscc_kw: 448.1              # NET sensible: 464.6 gross less 16.5 of unit power
+  power_kw: 16.5              # unit electrical input (29.3 A operating)

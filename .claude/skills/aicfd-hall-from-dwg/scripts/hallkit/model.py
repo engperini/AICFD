@@ -1063,6 +1063,64 @@ def build(ex: Extracted, ref: dict, answers: dict) -> dict:
     if unit_kind == "fanwall" and "fanwall" not in (answers or {}):
         log.questions.append("the units are fan walls (no raised floor): give the plant in `fanwall:` (model, airflow_m3h, capacity_kw, supply_temp_c) -- the reference's downflow unit does not apply")
 
+    # ---- positions closed and sealed, heat at the top (AICFD ADR-143, ADR-144) ----
+    RC = cfg.get("racks") or {}
+    if str(RC.get("zero_kw") or "cabinet").strip().lower() == "sealed":
+        sealed = [r for row in rows for r in row["racks"] if r["load_kw"] == 0]
+        for r in sealed:
+            r["sealed"] = True
+        if sealed:
+            log.notes.append(f"{len(sealed)} positions at 0 kW closed and sealed (racks.zero_kw: sealed): solid blocks with "
+                             f"walls on their row-line faces -- no air through them, no heat (AICFD ADR-143)")
+    band = RC.get("network_heat_top_m")
+    if band:
+        band = float(band)
+        if not 0 < band < rack_top - floor - 1e-9:
+            raise SystemExit(f"racks.network_heat_top_m: {band:g} m is not a part of the {rack_top - floor:g} m cabinet")
+        if abs(Q.q(rack_top - band, 2) - (rack_top - band)) > 1e-6:
+            raise SystemExit(f"racks.network_heat_top_m: {band:g} m puts the band's foot off the {cell[2]:g} m z grid; "
+                             f"give it in whole cells")
+        banded = [r for row in rows for r in row["racks"]
+                  if r["kind"] == "NETWORK" and not r.get("liquid") and r["load_kw"] > 0]
+        for r in banded:
+            r["heat_top_m"] = band
+        if banded:
+            log.notes.append(f"{len(banded)} air-cooled network cabinets release their load in the top {band:g} m "
+                             f"(racks.network_heat_top_m; AICFD ADR-144): {', '.join(r['id'] for r in banded)}")
+
+    # ---- obstacles: columns, piers (AICFD ADR-143) ------------------------------
+    # Slab to slab, on the grid, clipped to the envelope. One that the grid
+    # puts into a cabinet or a unit is a drawing to look at, not a solid to
+    # write: left out and said so.
+    obstacles = []
+    seq: dict[str, int] = {}
+    solid_racks = [r for row in rows for r in row["racks"] if not r.get("sealed")]
+
+    def _hits(a, b):
+        return a[0] < b[2] - 1e-6 and a[2] > b[0] + 1e-6 and a[1] < b[3] - 1e-6 and a[3] > b[1] + 1e-6
+
+    for o in ex.obstacles:
+        r = loc(o["rect"])
+        x0, x1 = max(0.0, Q.q(r[0], 0)), min(W, Q.q(r[2], 0))
+        y0, y1 = max(0.0, Q.q(r[1], 1)), min(L, Q.q(r[3], 1))
+        what = o["what"]
+        where = f"{what} at ({r[0]:.2f}, {r[1]:.2f})..({r[2]:.2f}, {r[3]:.2f}) on {o['layer']}"
+        if x1 - x0 < cell[0] - 1e-9 or y1 - y0 < cell[1] - 1e-9:
+            log.omissions.append(f"{where}: thinner than a cell once on the grid (it stands in a wall or past the envelope)")
+            continue
+        rect = (x0, y0, x1, y1)
+        hit = next((k["id"] for k in solid_racks if _hits(rect, k["q"])), None) or \
+            next((u["id"] for u in units if _hits(rect, (u["box"][0], u["box"][1], u["box"][3], u["box"][4]))), None)
+        if hit:
+            log.alerts.append(f"{where}: on the grid it runs into {hit}; left out -- look at the drawing")
+            continue
+        seq[what] = seq.get(what, 0) + 1
+        obstacles.append({"id": f"{what[:1].upper()}{seq[what]:02d}", "what": what, "rect": rect,
+                          "z": (0.0, slab), "layer": o["layer"], "drawing": o["rect"]})
+    if obstacles:
+        log.notes.append("solid obstacles from the drawing: " + ", ".join(f"{n} {k}" for k, n in sorted(seq.items()))
+                         + " -- slab to slab, no air through them (AICFD ADR-143)")
+
     return {
         "name": cfg.get("name", "hall"),
         "source": cfg.get("source", ""),
@@ -1080,7 +1138,9 @@ def build(ex: Extracted, ref: dict, answers: dict) -> dict:
         "unit_kind": unit_kind,
         "rows": [{"id": r["id"], "front": r["front"], "band": r["band"], "span": r["span"],
                   "racks": [{"id": k["id"], "tag": k["tag"], "rect": k["q"], "load_kw": k["load_kw"], "it_kw": k.get("it_kw", k["load_kw"]),
-                             "kind": k["kind"], "liquid": bool(k.get("liquid")), "label": k.get("label", ""), "drawing": k["rect"]}
+                             "kind": k["kind"], "liquid": bool(k.get("liquid")), "label": k.get("label", ""), "drawing": k["rect"],
+                             **({"sealed": True} if k.get("sealed") else {}),
+                             **({"heat_top_m": k["heat_top_m"]} if k.get("heat_top_m") else {})}
                             for k in r["racks"]]} for r in rows],
         "cold_aisles": [{"id": c["id"], "band": c["band"], "span": c["span"], "rows": [r["id"] for r in c["rows"]],
                          "lone": c["lone"], "tiles_across": c["tiles_across"], "tiles_along": c["tiles_along"],
@@ -1098,6 +1158,7 @@ def build(ex: Extracted, ref: dict, answers: dict) -> dict:
         "plenums": plenums,
         "supplies": supplies,
         "ceiling_rect": ceiling_rect,
+        "obstacles": obstacles,
         "openings": cfg["gallery_openings"],
         "loads": {"total_kw": round(total_air, 2), "it_kw": round(total_it, 2), "zero": n_zero, "default_kw": default, "liquid": n_liquid},
         "config": cfg,

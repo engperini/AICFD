@@ -96,7 +96,14 @@ def write(m: dict, path: str) -> dict:
         front = "+y" if row["front"] > 0 else "-y"
         for r in row["racks"]:
             q = r["rect"]
+            if r.get("sealed"):
+                # closed and sealed: a solid the air goes round (AICFD ADR-143)
+                add(box(f"obstacle:{r['id']}:sealed", (q[0], q[1], floor, q[2], q[3], H["rack_top"])), "obstacle")
+                continue
             add(box(f"rack:{r['id']}:{front}", (q[0], q[1], floor, q[2], q[3], H["rack_top"])), "rack")
+    for o in m.get("obstacles", []):
+        q = o["rect"]
+        add(box(f"obstacle:{o['id']}:{o['what']}", (q[0], q[1], o["z"][0], q[2], q[3], o["z"][1])), "obstacle")
     for u in m["units"]:
         name = f"unit:{u['id']}" + (f":{u['dir']}" if u.get("dir") else "")
         add(box(name, u["box"]), "unit")

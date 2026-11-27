@@ -407,10 +407,13 @@ Sidecar for it: `racks.load_kw: 10`, `fanwall.model`, `airflow_m3h`,
 
 - Rotated, curved or sloping geometry — AICFD's block mesh cannot carry it;
   rectify in the converter or it is refused.
-- Obstructions that are not one of the types (a column, a duct, a cable
-  tray, a PDU): left out, and listed by name in the export report so the
-  omission is a decision on the record. A later revision of this contract
-  may add an `obstacle:<id>` box type; until it does, they are out.
+- Obstructions that are not one of the types (a duct, a cable tray, a PDU):
+  left out, and listed by name in the export report so the omission is a
+  decision on the record. A COLUMN or a PIER is the `obstacle:<id>:<what>`
+  box (AICFD ADR-143): written when `obstacles.layers` names its layer, slab
+  to slab, never through a cabinet or a unit. A position at 0 kW closed and
+  sealed (`racks.zero_kw: sealed`) is the same box with `<what>` = `sealed`
+  in place of its `rack:` solid, and AICFD walls its two row-line faces.
 - Loads, unit selections, control, water temperatures: never in the STL,
   always in the sidecar; the drawing does not know them.
 - The conversion itself (layers, blocks, scale, units of the DWG): the

@@ -10,6 +10,14 @@ source: "LAYOUT_FTZ01_24Sep26_1.dwg, DATA HALL 04, rev 24 Sep 2026"   # printed 
 racks:
   load_kw: 4.11                # every cabinet the drawing gives no load
   future_kw: 8.333             # a FUTURE position (100 kW ROFR over 12 positions)
+  # zero_kw: sealed            # a position at 0 kW closed and sealed: a solid block with walls on its
+  #                            # row-line faces, no air through it (AICFD ADR-143). Default: a cabinet
+  #                            # that still breathes and resists like its neighbours (ADR-054).
+  # network_heat_top_m: 0.8    # an AIR-COOLED network cabinet releases its load in this top band (m,
+  #                            # whole z cells) instead of over its height (AICFD ADR-144)
+# obstacles:                   # solids the air goes round, slab to slab (AICFD ADR-143)
+#   layers: {S-COLS: column}   # closed rectangles on these layers, with the word the report uses
+#   max_size_m: 2.0            # a shape larger than this on either side is not a column
   airflow_cfm_per_kw: 158
 loads:                         # per cabinet, by the tag the drawing uses (or the renamed F1-01..)
   A01: 20

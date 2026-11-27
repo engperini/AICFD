@@ -16,6 +16,8 @@ from matplotlib.patches import Patch, Rectangle  # noqa: E402
 BLIND_FC, BLIND_EC = "#bdbdbd", "#8c8c8c"   # a blind plate: solid deck, grey beside the open ones
 RACK_FC = "#f5e6c8"      # every cabinet the same colour: the load is written in it
 RACK_EC = "#8b5a2b"
+OBSTACLE_FC, OBSTACLE_EC = "#3d3c3a", "#111111"   # a column, a pier: solid, slab to slab (AICFD ADR-143)
+SEALED_FC = "#8a8580"    # a position closed and sealed: a block on the row line, no air through it
 RETURN_FC = "#fbe9e7"    # return grilles: the hot side, in a faded red -- they are
 RETURN_EC = "#e39a93"    # in the ceiling, drawn as a projection onto the floor plan
 
@@ -144,7 +146,10 @@ def draw(m: dict, path: str, title: str) -> None:
     for row in m["rows"]:
         for r in row["racks"]:
             q = r["rect"]
-            ax.add_patch(Rectangle((q[0], q[1]), q[2] - q[0], q[3] - q[1], fc=RACK_FC, ec=RACK_EC, lw=0.5, zorder=8))
+            ax.add_patch(Rectangle((q[0], q[1]), q[2] - q[0], q[3] - q[1], fc=SEALED_FC if r.get("sealed") else RACK_FC,
+                                   ec=RACK_EC, lw=0.5, hatch="////" if r.get("sealed") else None, zorder=8))
+            if r.get("heat_top_m"):
+                ax.add_patch(Rectangle((q[0], q[1]), q[2] - q[0], q[3] - q[1], fc="none", ec="#c0392b", lw=1.1, zorder=9))
             fy = q[3] if row["front"] > 0 else q[1]
             ax.plot([q[0] + 0.08, q[2] - 0.08], [fy, fy], color="#111", lw=1.6, zorder=9)
             rot = 90 if (q[2] - q[0]) < 0.7 else 0
@@ -153,6 +158,10 @@ def draw(m: dict, path: str, title: str) -> None:
         s = row["span"]
         ax.text(s[0] - 0.15, (row["band"][0] + row["band"][1]) / 2, row["id"], ha="right", va="center", fontsize=6.5,
                 fontweight="bold", color="#5a0f0f", zorder=10)
+    # obstacles: columns, piers
+    for o in m.get("obstacles", []):
+        q = o["rect"]
+        ax.add_patch(Rectangle((q[0], q[1]), q[2] - q[0], q[3] - q[1], fc=OBSTACLE_FC, ec=OBSTACLE_EC, lw=0.4, zorder=9))
     # units
     for u in m["units"]:
         b = u["box"]
@@ -193,6 +202,12 @@ def draw(m: dict, path: str, title: str) -> None:
         Patch(fc="#cfe3ff", ec="#2e6da4", label=f"cooling unit ({m.get('unit_kind', 'downflow')})"),
         Line2D([0], [0], color="#d0d0d0", lw=0.6, label=f"raised floor: {tile * 1000:.0f} mm plates at {H['deck']:.1f} m" if m.get("has_deck", True) else "no raised floor: cabinets on the slab"),
     ]
+    if m.get("obstacles"):
+        handles.append(Patch(fc=OBSTACLE_FC, ec=OBSTACLE_EC, label="column / pier: solid, slab to slab"))
+    if any(r.get("sealed") for row in m["rows"] for r in row["racks"]):
+        handles.append(Patch(fc=SEALED_FC, ec=RACK_EC, hatch="////", label="position at 0 kW closed and sealed: no air through it"))
+    if any(r.get("heat_top_m") for row in m["rows"] for r in row["racks"]):
+        handles.append(Patch(fc=RACK_FC, ec="#c0392b", lw=1.1, label="heat released at the top of the cabinet (network)"))
     if m.get("partitions"):
         handles.append(Line2D([0], [0], color="#222", lw=4.0, label="wall between two halls (open under the deck and over the ceiling)"))
     if m.get("plenums"):

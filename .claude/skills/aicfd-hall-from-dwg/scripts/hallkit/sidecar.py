@@ -10,10 +10,15 @@ def build(m: dict, stl_name: str) -> dict:
     cfg = m["config"]
     default = m["loads"]["default_kw"]
     loads = {}
+    tops = {}
     for row in m["rows"]:
         for r in row["racks"]:
+            if r.get("sealed"):
+                continue   # an obstacle in the STL, not a cabinet (AICFD ADR-143)
             if abs(r["load_kw"] - default) > 1e-9:
                 loads[r["id"]] = r["load_kw"]
+            if r.get("heat_top_m"):
+                tops[r["id"]] = r["heat_top_m"]
     fan = dict(cfg["fanwall"])
     for k in ("count", "width", "height", "depth", "offset", "pitch", "sizes"):
         fan.pop(k, None)
@@ -39,6 +44,8 @@ def build(m: dict, stl_name: str) -> dict:
     racks = {"load_kw": default, "airflow_cfm_per_kw": cfg["racks"]["airflow_cfm_per_kw"]}
     if loads:
         racks["loads"] = loads
+    if tops:
+        racks["heat_top_m"] = tops   # AICFD ADR-144
     out = {
         "name": m["name"],
         "geometry": {"file": stl_name, "source": m["source"]},
