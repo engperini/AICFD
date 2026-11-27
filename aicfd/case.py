@@ -35,7 +35,7 @@ import math
 import shutil
 from pathlib import Path
 
-from aicfd.model import BLOCKED_D, BLOCKED_F, Model, Panel, unit_naming
+from aicfd.model import BLOCKED_D, BLOCKED_F, OBSTACLE_D, OBSTACLE_F, Model, Panel, unit_naming
 
 TEMPLATES = Path(__file__).parent / "templates"
 
@@ -405,6 +405,24 @@ def _face_selection(name: str, panels: list[Panel], holes: list[Panel], cell) ->
     return "\n".join(actions)
 
 
+def rack_zones(rack) -> list[tuple[str, object]]:
+    """The cell zones a cabinet is built of, with their boxes.
+
+    One, the cabinet, for every rack that releases its heat over its height.
+    Two for one that releases it in a top band: the cabinet below the band
+    under its own name, and the band as `<id>_heat`, both carrying the same
+    resistance and only the band the heat. A cell belongs to one zone, and a
+    cell SET over the band is not carried into the processors by decomposePar
+    -- the parallel solve died looking for it (ADR-144)."""
+    if not rack.heat_top_m:
+        return [(rack.id, rack.box)]
+    band = rack.heat_box
+    hi = list(rack.box.hi)
+    hi[2] = band.lo[2]
+    from aicfd.model import Box
+    return [(rack.id, Box(rack.box.lo, tuple(hi))), (f"{rack.id}_heat", band)]
+
+
 def topo_set_dict(model: Model) -> str:
     cell = model.cell_size
     actions = [
@@ -430,21 +448,44 @@ def topo_set_dict(model: Model) -> str:
         actions.append(_face_selection(surface.name, [surface], [], cell))
 
     for rack in model.racks:
-        actions.append(
-            f"""    {{
-        name    {rack.id};
+        for zone, box in rack_zones(rack):
+            actions.append(
+                f"""    {{
+        name    {zone};
         type    cellSet;
         action  new;
         source  boxToCell;
-        box     ({_v(rack.box.lo)}) ({_v(rack.box.hi)});
+        box     ({_v(box.lo)}) ({_v(box.hi)});
     }}
     {{
-        name    {rack.id};
+        name    {zone};
         type    cellZoneSet;
         action  new;
         source  setToCellZone;
-        set     {rack.id};
+        set     {zone};
     }}"""
+            )
+    # Every obstacle in one zone: one porous source closes them all, and a
+    # column that touches a pier is still one solid (ADR-143).
+    for n, obstacle in enumerate(model.obstacles):
+        actions.append(
+            f"""    {{
+        name    obstacles;
+        type    cellSet;
+        action  {"new" if n == 0 else "add"};
+        source  boxToCell;
+        box     ({_v(obstacle.box.lo)}) ({_v(obstacle.box.hi)});
+    }}"""
+        )
+    if model.obstacles:
+        actions.append(
+            """    {
+        name    obstacles;
+        type    cellZoneSet;
+        action  new;
+        source  setToCellZone;
+        set     obstacles;
+    }"""
         )
     return f"""{_header(model, "dictionary", "topoSetDict")}
 // Every plane here already lands on a cell face: aicfd.model snaps the
@@ -918,7 +959,9 @@ def check_fan_orientation(case_dir: str | Path, model: Model | None = None) -> l
 
 
 def heat_source(rack) -> str:
-    """One rack's IT load, as an absolute source on enthalpy."""
+    """One rack's IT load, as an absolute source on enthalpy -- over the whole
+    cabinet, or over its top band where the cabinet carries one (ADR-144)."""
+    zone = rack_zones(rack)[-1][0]
     return f"""{rack.id}Heat
 {{
     type            scalarSemiImplicitSource;
@@ -926,7 +969,7 @@ def heat_source(rack) -> str:
     scalarSemiImplicitSourceCoeffs
     {{
         selectionMode   cellZone;
-        cellZone        {rack.id};
+        cellZone        {zone};
         volumeMode      absolute;
         injectionRateSuSp
         {{
@@ -949,15 +992,16 @@ def fv_options(model: Model) -> str:
             1: ("(0 1 0)", "(0 0 1)"),
             2: ("(0 0 1)", "(1 0 0)"),
         }[rack.airflow_axis]
-        blocks.append(
-            f"""{rack.id}Porosity
+        for zone, _ in rack_zones(rack):
+            blocks.append(
+            f"""{zone}Porosity
 {{
     type            explicitPorositySource;
     active          yes;
     explicitPorositySourceCoeffs
     {{
         selectionMode   cellZone;
-        cellZone        {rack.id};
+        cellZone        {zone};
         type            DarcyForchheimer;
         DarcyForchheimerCoeffs
         {{
@@ -982,7 +1026,7 @@ def fv_options(model: Model) -> str:
         }}
     }}
 }}"""
-        )
+            )
         # A position carrying no load gets the porous block above and no
         # source: the cabinet is there and blanked, so it resists like the
         # rest of the row and only its heat is missing. `h (0 0)` would be a
@@ -990,9 +1034,49 @@ def fv_options(model: Model) -> str:
         # (ADR-054).
         if rack.load_w > 0:
             blocks.append(heat_source(rack))
+    if model.obstacles:
+        blocks.append(obstacle_porosity(model))
     return f"""{_header(model, "dictionary", "fvOptions")}
 {chr(10).join(blocks)}
 """
+
+
+def obstacle_porosity(model: Model) -> str:
+    """The columns, piers and sealed positions: one zone that admits no air on
+    any axis and releases no heat (ADR-143)."""
+    kinds: dict[str, int] = {}
+    for o in model.obstacles:
+        kinds[o.what] = kinds.get(o.what, 0) + 1
+    listed = ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
+    return f"""obstaclesPorosity
+{{
+    // {listed}: solid to the air. Isotropic, and large enough that the air
+    // in them stands still (see aicfd.model.OBSTACLE_D).
+    type            explicitPorositySource;
+    active          yes;
+    explicitPorositySourceCoeffs
+    {{
+        selectionMode   cellZone;
+        cellZone        obstacles;
+        type            DarcyForchheimer;
+        DarcyForchheimerCoeffs
+        {{
+            d   d [0 -2 0 0 0 0 0] ({OBSTACLE_D:g} {OBSTACLE_D:g} {OBSTACLE_D:g});
+            f   f [0 -1 0 0 0 0 0] ({OBSTACLE_F:g} {OBSTACLE_F:g} {OBSTACLE_F:g});
+            coordinateSystem
+            {{
+                type        cartesian;
+                origin      (0 0 0);
+                coordinateRotation
+                {{
+                    type    axesRotation;
+                    e1      (1 0 0);
+                    e2      (0 1 0);
+                }}
+            }}
+        }}
+    }}
+}}"""
 
 
 def turbulence_initial_values(model: Model) -> tuple[float, float]:

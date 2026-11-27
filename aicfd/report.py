@@ -321,6 +321,31 @@ def _aisle_rows(export: Export, model: dict, blocks) -> list[tuple[str, str]]:
     return rows
 
 
+def _obstacle_rows(export) -> list[tuple[str, str, str]]:
+    """The rows of the rack-distribution table a drawn hall adds: solids the
+    air goes round, and cabinets whose heat is released at their top
+    (ADR-143, ADR-144). Nothing at all where the hall has neither."""
+    rows: list[tuple[str, str, str]] = []
+    kinds: dict[str, int] = {}
+    for o in export.obstacles:
+        kinds[o["what"]] = kinds.get(o["what"], 0) + 1
+    if kinds.get("sealed"):
+        rows.append(("Positions closed and sealed", f"{kinds.pop('sealed')}",
+                     "cabinet positions at 0 kW, closed on every side: no air crosses them, "
+                     "no heat leaves them. In the model as solid blocks."))
+    if kinds:
+        rows.append(("Columns and other solids", f"{sum(kinds.values())}",
+                     ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
+                     + ", from the drawing. Solid blocks the air goes round."))
+    banded = [r for r in export.racks if r.get("heat_top_m")]
+    if banded:
+        bands = sorted({r["heat_top_m"] for r in banded})
+        rows.append(("Heat at the top of the cabinet", f"{len(banded)}",
+                     "the load released in the top " + " / ".join(f"{b:g} m" for b in bands)
+                     + " of the cabinet, where the equipment stands, rather than over its height."))
+    return rows
+
+
 def _widths_as_specified(model: dict, built) -> str:
     """AS SPECIFIED, AND AS MESHED. The built width is the mesh's, and a
     basis-of-design table that says 0,9 m of an 800 mm cabinet is wrong to
@@ -1417,6 +1442,7 @@ def _layout_section(doc, export: Export, drawn: dict) -> None:
          "sealed-envelope check confirms."
          if blanks else "none in this layout"),
         ("Cabinet widths", f"{len(widths)}", _widths_as_specified(model, widths)),
+        *_obstacle_rows(export),
     ], widths=[5.0, 2.4, 8.6])
 
     if drawn.get("geo_hall"):

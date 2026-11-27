@@ -2778,8 +2778,17 @@ def export(
                     # has to be able to say which (ADR-102).
                     **({"in_cage": rack.id in set(model.cage_racks)}
                        if model.cage_racks else {}),
+                    # Where the heat goes in, where it is not the whole
+                    # cabinet (ADR-144).
+                    **({"heat_top_m": rack.heat_top_m} if rack.heat_top_m else {}),
                 }
                 for rack in model.racks
+            ],
+            # Columns, piers, positions closed and sealed: drawn, counted, and
+            # never a cabinet (ADR-143).
+            "obstacles": [
+                {"name": o.id, "what": o.what, "lo": list(o.box.lo), "hi": list(o.box.hi)}
+                for o in model.obstacles
             ],
             # A POD is its internal surfaces. Handing them over lets the viewer
             # draw the containment, the false ceiling and the fan wall instead

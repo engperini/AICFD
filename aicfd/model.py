@@ -93,6 +93,19 @@ BLOCKED_F = 500.0
 #: well-behaved as velocity approaches zero.
 FLOW_AXIS_D = 20.0
 
+#: Darcy resistance of a SOLID OBSTACLE -- a structural column, a position
+#: closed and sealed -- on every axis, in 1/m2. A rack's blocked axes
+#: (`BLOCKED_D`) only have to steer air front to back and still let 60 % of a
+#: rack's flow through a 25 Pa difference; a column has to let through
+#: nothing. At 1e9 the viscous term is three orders above the convective one
+#: in a 0,2 m cell, so the air in the block stands still -- 0,3 % of a
+#: cabinet's flow at a cabinet's pressure difference -- while the block stays
+#: connected to the room and the pressure solve keeps a value there. Cutting
+#: the cells out would be the exact solid; it is also a change of topology
+#: after the baffles, which this pipeline does not make (ADR-143).
+OBSTACLE_D = 1.0e9
+OBSTACLE_F = 1.0e4
+
 
 @dataclass(frozen=True)
 class UnitRating:
@@ -191,6 +204,21 @@ class Rack:
     (ADR-054)."""
     rho: float = RHO_AIR
     """Air density where the rack stands, for its resistance coefficients."""
+    heat_top_m: float | None = None
+    """Where the heat is released, when it is not the whole cabinet: the top
+    band of this height, in metres. Network switches stand at the top of the
+    rack, and spreading their load over the full height puts the warm air
+    where the cabinet takes in its coldest (ADR-144). None is the whole
+    cabinet, which is every server rack."""
+
+    @property
+    def heat_box(self) -> Box:
+        """The cells the IT load is released in: the cabinet, or its top band."""
+        if not self.heat_top_m:
+            return self.box
+        lo = list(self.box.lo)
+        lo[2] = self.box.hi[2] - self.heat_top_m
+        return Box(tuple(lo), self.box.hi)  # type: ignore[arg-type]
 
     @property
     def load_w(self) -> float:
@@ -245,6 +273,17 @@ class Rack:
             return FLOW_AXIS_D, 0.0
         f = 2.0 * pressure_drop_pa / (self.rho * velocity**2 * self.depth)
         return FLOW_AXIS_D, f
+
+
+@dataclass
+class Obstacle:
+    """A solid the air goes round: a structural column, a masonry pier, a
+    cabinet position closed and sealed. No air crosses it, no heat leaves it
+    (ADR-143). `what` is the drawing's word for it, for the report."""
+
+    id: str
+    box: Box
+    what: str = "obstacle"
 
 
 @dataclass
@@ -396,6 +435,10 @@ class Model:
     else's -- and the split has to survive into the export, or the report can
     show a cage on the drawing and no way to say what is inside it
     (ADR-096, ADR-102)."""
+    obstacles: list[Obstacle] = field(default_factory=list)
+    """Solids in the air path that are not equipment: columns, piers,
+    positions closed and sealed. Drawn halls only; they come from the
+    drawing (ADR-143)."""
     warnings: list[str] = field(default_factory=list)
     alerts: list[str] = field(default_factory=list)
     """Design criteria the HVAC does not meet. Alerts, never blockers: a
@@ -4101,6 +4144,7 @@ def snap_to_mesh(model: Model) -> Model:
         for row in model.rows
     ]
     model.racks = [rack for row in model.rows for rack in row.racks]
+    model.obstacles = [dataclasses.replace(o, box=snap_box(o.box)) for o in model.obstacles]
     # `replace` rather than a fresh Panel: rebuilding one field by field means
     # every field added later has to be remembered here, and the one that is
     # not comes back silently as its default. That is how `of_rack` arrived

@@ -43,6 +43,7 @@ from aicfd.model import (
     CFM_PER_KW,
     Box,
     Model,
+    Obstacle,
     Panel,
     Rack,
     Row,
@@ -66,7 +67,7 @@ from aicfd.model import (
 #: by name rather than skipped: a converter that writes a type this reader
 #: does not know has geometry the solver will not see.
 TYPES = ("hall", "rack", "unit", "wall", "lid", "door", "deck", "ceiling",
-         "opening", "mesh", "cage", "grille", "tile", "blank", "supply")
+         "opening", "mesh", "cage", "grille", "tile", "blank", "supply", "obstacle")
 
 #: A gap between cabinets wider than this makes a second block of the row --
 #: a walkway between two columns of PODs -- rather than a missing position.
@@ -471,6 +472,40 @@ def build(spec: dict) -> Model:
         fronts[s.id] = -1 if s.attr[0] == "+" else 1
     if not racks:
         raise ValueError(f"{path.name}: no `rack:` solid; nothing to cool")
+    # WHERE A CABINET'S HEAT IS RELEASED, when it is not the whole cabinet:
+    # network switches at the top of the rack (ADR-144). The band is a height
+    # from the cabinet's top, and it lands on the mesh like every other plane.
+    tops = R.get("heat_top_m") or {}
+    if tops:
+        by_id = {r.id: r for r in racks}
+        unknown = sorted(str(k) for k in tops if str(k) not in by_id)
+        if unknown:
+            raise ValueError(f"racks.heat_top_m names {', '.join(unknown[:5])}, which the drawing has no cabinet called")
+        for key, value in tops.items():
+            r = by_id[str(key)]
+            band = float(value)
+            height = r.box.hi[2] - r.box.lo[2]
+            if not 0.0 < band < height - 1e-9:
+                raise ValueError(f"racks.heat_top_m: {key} {band:g} m; the band is a part of the cabinet's "
+                                 f"{height:g} m, more than nothing and less than all of it")
+            if not _on_grid(r.box.hi[2] - band, cell[2]):
+                raise ValueError(f"racks.heat_top_m: {key} {band:g} m puts the band's foot at "
+                                 f"z = {r.box.hi[2] - band:g}, which is not on the {num(cell[2])} m mesh; "
+                                 f"give it in whole cells")
+            r.heat_top_m = band
+    # SOLIDS THE AIR GOES ROUND: columns, piers, positions closed and sealed
+    # (ADR-143). They are blocks, never panels, and they share no cell with a
+    # cabinet -- a cell is in one zone, and a column through a rack is a
+    # drawing to correct, not a rack to shrink.
+    obstacles: list[Obstacle] = []
+    for s in by.get("obstacle", []):
+        if s.flat_axis is not None:
+            raise ValueError(f"{path.name}: {s.name} is flat; an obstacle is a box (a wall is a `wall:` panel)")
+        for r in racks:
+            if all(s.lo[k] < r.box.hi[k] - 1e-6 and s.hi[k] > r.box.lo[k] + 1e-6 for k in range(3)):
+                raise ValueError(f"{path.name}: {s.name} runs into cabinet {r.id}; an obstacle stands beside "
+                                 f"the cabinets, never through one")
+        obstacles.append(Obstacle(s.id, s.box, s.attr or "obstacle"))
     # A ROW IS WHAT THE CONVERTER NAMED: the cabinets sharing a band, a front
     # and a row id (`F13-01`..`F13-13` are row F13, whatever the gaps between
     # them). Cabinets whose ids name no row are grouped by band and split at
@@ -738,6 +773,7 @@ def build(spec: dict) -> Model:
         grille_size=float((spec.get("grilles") or {}).get("size", 0.6)),
         plenum_depth=plenum_depth,
     )
+    model.obstacles = obstacles
     model.floor_height = floor_z if deck is not None else None
     model.floor_tile_k = tile.k if (deck is not None and tile) else None
     model.contained = contained
@@ -753,6 +789,21 @@ def build(spec: dict) -> Model:
         f"{len(fans)} units, {len(by.get('grille', []))} return grilles, {len(by.get('tile', []))} floor plates, "
         f"{len(supplies)} supply grilles, {len(cage_solids)} cage panels (ADR-131)."
     ))
+    if obstacles:
+        kinds: dict[str, int] = {}
+        for o in obstacles:
+            kinds[o.what] = kinds.get(o.what, 0) + 1
+        model.warnings.insert(1, (
+            "Solid obstacles: " + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
+            + " -- blocks no air crosses and no heat leaves (ADR-143)."
+        ))
+    banded = [r for r in racks if r.heat_top_m]
+    if banded:
+        model.warnings.insert(1, (
+            f"{len(banded)} cabinets release their heat in a top band rather than over their height: "
+            + ", ".join(f"{r.id} ({r.heat_top_m:g} m)" for r in banded[:8])
+            + (" ..." if len(banded) > 8 else "") + " (ADR-144)."
+        ))
     if starved:
         model.warnings.insert(1, (
             "Cabinets facing an aisle nothing feeds: " + "; ".join(starved)

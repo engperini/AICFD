@@ -135,6 +135,12 @@ class Export:
         return self.payload["geometry"]["zones"]
 
     @property
+    def obstacles(self) -> list[dict]:
+        """Columns, piers and sealed positions (ADR-143); none in an export
+        written before they existed."""
+        return self.payload["geometry"].get("obstacles") or []
+
+    @property
     def equipment(self):
         """The unit this run was judged against, as the library holds it now.
 
@@ -414,6 +420,24 @@ def _outline(ax, lo, hi, h, v, **kwargs):
     )
 
 
+#: A solid the air goes round (ADR-143): filled, because nothing in it is a
+#: temperature anyone should read.
+OBSTACLE_FILL = "#3d3c3a"
+
+
+def _obstacles(ax, export, h, v, normal: int | None = None, at: float | None = None):
+    """Every obstacle the view cuts, filled. In a section only the ones the
+    plane passes through; in plan only those standing at the plan's height."""
+    from matplotlib.patches import Rectangle
+
+    for o in export.obstacles:
+        if normal is not None and not (o["lo"][normal] - 1e-6 <= at <= o["hi"][normal] + 1e-6):
+            continue
+        ax.add_patch(Rectangle((o["lo"][h], o["lo"][v]), o["hi"][h] - o["lo"][h],
+                               o["hi"][v] - o["lo"][v], facecolor=OBSTACLE_FILL,
+                               edgecolor=INK, linewidth=0.3, zorder=3))
+
+
 def _containment(ax, x0, y0, dx, dy):
     """The contained volume, outlined. Dashed because the walls that bound it
     lie off the section plane; outlined because a wash over a temperature
@@ -524,6 +548,7 @@ def plan(export: Export, out: Path, z: float, title: str,
     for rack in export.racks:
         _outline(ax, rack["lo"], rack["hi"], h, v,
                  edgecolor=RACK_EDGE, linewidth=0.25)
+    _obstacles(ax, export, h, v, normal=2, at=z)
     for panel in export.panels("containment_wall", "containment_roofwall",
                                "containment_door", "containment_lid",
                                "containment_side"):
@@ -623,6 +648,7 @@ def section(export: Export, out: Path, normal: int, at: float, title: str,
         if rack["lo"][normal] - 1e-6 <= at <= rack["hi"][normal] + 1e-6:
             _outline(ax, rack["lo"], rack["hi"], h, 2,
                      edgecolor=RACK_EDGE, linewidth=0.3)
+    _obstacles(ax, export, h, 2, normal=normal, at=at)
     _cage(ax, export, h, 2, width=1.1)
     ax.plot([export.model["hall"]["lo"][0] if h == 0 else 0,
              export.model["hall"]["hi"][0] if h == 0 else span],
@@ -1089,6 +1115,7 @@ def geometry(export: Export, out: Path, axis: int, title: str,
     for rack in export.racks:
         _outline(ax, rack["lo"], rack["hi"], h, v, edgecolor=RACK_EDGE,
                  linewidth=0.35)
+    _obstacles(ax, export, h, v)
     # Seen edge-on a containment panel is a line; seen face-on it is the
     # rectangle it is. Drawn corner to corner it came out as a diagonal
     # across the aisle -- the end doors in a transverse section, and the lid

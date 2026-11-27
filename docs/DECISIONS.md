@@ -6045,3 +6045,54 @@ leaves its own curve whatever share it takes.
 cabinet, half a cell off its faces, where the velocity is trustworthy; the
 two planes agree to a few per cent, and the mean of them is used. Exports
 written before this read `rack_curve` as absent and keep the closed form.
+
+
+## ADR-143 — Columns, piers and sealed positions are solid obstacles
+
+**Decision.** A drawn hall may carry `obstacle:<id>:<what>` boxes in its STL
+(`what` is the drawing's word: `column`, `pier`, `sealed`, ...). They are
+gathered into one cell zone, `obstacles`, under an isotropic Darcy-Forchheimer
+source with `OBSTACLE_D` = 1e9 1/m2 and `OBSTACLE_F` = 1e4 1/m on every axis,
+and no heat source. An obstacle that shares a cell with a cabinet is refused
+by name. The export carries them, the plan and the sections draw them filled,
+and the report's rack table counts them by kind.
+
+**Why.** A specification asked for the structural columns as obstacles to the
+flow and for the unloaded positions closed and sealed -- no air through them,
+no heat, no communication between the aisles. AICFD had neither: columns
+were left out of a drawn hall, and an unloaded cabinet breathed like its
+neighbours (ADR-054). Cutting the cells out would be the exact solid; it is a
+change of topology after the baffles, and every reader of the result assumes
+the structured grid, so the block is porous and stands still instead. In a
+test hall a column read 0,001 m/s inside it.
+
+**Cost accepted.** The face between a fluid cell and a blocked one still takes
+half the fluid's coefficient, so a block cell with two faces on regions at
+different pressures -- the corner of a sealed position at the end of a row,
+cold room on its side and hot aisle at its back -- passes air through that one
+cell. In the test hall, at a 180 Pa difference, it took 45 % of the plant's
+air. A column standing in one region does not see the difference; a sealed
+position does, and is closed by walls on its row-line faces (to be added with
+this decision before any hall runs with sealed positions).
+
+
+## ADR-144 — A cabinet's heat may be released in a top band
+
+**Decision.** `racks.heat_top_m` maps a cabinet id to the height, in metres,
+of the band at the top of the cabinet where its load is released. The band's
+foot lands on the mesh or the case is refused. Such a cabinet is built as two
+cell zones -- the cabinet below the band under its own id and the band as
+`<id>_heat` -- with the same resistance on both and the heat source on the
+band alone. Every other cabinet is one zone with the heat over its height.
+
+**Why.** Network switches stand at the top of the rack, and a specification
+asked that their load not be spread over the cabinet's height. The air that
+crosses the empty part of the rack is not heated; spreading the load heats
+it. A cell SET over the band was the first form; `decomposePar` does not
+carry cell sets into the processors and the parallel solve stopped looking
+for it, so the band is a zone of its own. In a test hall the rack-resistance
+check read the same 78 % with and without the band, and the energy closed.
+
+**Cost accepted.** The two zones share one calibration, so the air divides
+between them by area as it does through one cabinet; what the band changes is
+where the heat enters the air, not how much air crosses it.
