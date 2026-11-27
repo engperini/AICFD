@@ -1,0 +1,15 @@
+id: ceiling-return-mesh-13
+name: Ceiling return, woven mesh 13 mm
+role: ceiling_return
+size: [0.6, 0.6]              # one module of the ceiling grid, metres
+# The hot aisle's ceiling closed with the same woven stainless mesh that
+# closes the return plenum into the galleries, instead of grilles: the air
+# leaves the contained aisle through it over the whole aisle. Its resistance
+# is the mesh's, at the free area below.
+aperture: 13 x 13 mm openings, 3 mm wire, woven stainless
+pattern: woven
+free_area: 0.65               # the same weave and the same round figure as gallery-mesh-13
+note: >
+  The ceiling over a contained hot aisle where the design closes it with
+  mesh rather than grilles. Every module is the same mesh, so the face is
+  the aisle's whole ceiling and the drop is the mesh's at the air it passes.
