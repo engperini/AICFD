@@ -723,3 +723,91 @@ class SupplyGrilleSizeTest(ReaderTest):
         with self.assertRaises(ValueError) as caught:
             self.build(plenum_hall(), plenum={"grille": {"width": 5.8}})
         self.assertIn("plenum.grille.width", str(caught.exception))
+
+
+class SolidObstaclesTest(ReaderTest):
+    """Columns and sealed positions are blocks the air goes round (ADR-143)."""
+
+    def hall(self, extra: str = "", drop_rack: bool = True) -> str:
+        text = fanwall_hall()
+        if drop_rack:
+            text = text.replace(_box("rack:F1-02:-y", (5.6, 2.0, 0.0), (6.2, 3.2, 2.2)), "")
+        return (text + _box("obstacle:F1-02:sealed", (5.6, 2.0, 0.0), (6.2, 3.2, 2.2)) + "\n"
+                + _box("obstacle:C1:column", (8.0, 1.0, 0.0), (8.4, 1.4, 6.0)) + "\n" + extra)
+
+    def test_they_are_read_with_the_drawings_word_for_them(self):
+        model, _ = self.build(self.hall())
+        self.assertEqual(sorted((o.id, o.what) for o in model.obstacles),
+                         [("C1", "column"), ("F1-02", "sealed")])
+        self.assertNotIn("F1-02", [r.id for r in model.racks])
+
+    def test_a_sealed_position_is_walled_on_its_row_line_faces(self):
+        model, _ = self.build(self.hall())
+        walls = {p.name: p for p in model.panels if p.name.startswith("sealed_")}
+        self.assertEqual(sorted(walls), ["sealed_F1_02_back", "sealed_F1_02_front"])
+        self.assertEqual(sorted(round(p.position, 3) for p in walls.values()), [2.0, 3.2])
+        self.assertTrue(all(p.axis == 1 for p in walls.values()))
+        # a column stands in one region and needs none
+        self.assertFalse([p for p in model.panels if "C1" in p.name])
+
+    def test_an_obstacle_through_a_cabinet_is_refused_by_name(self):
+        with self.assertRaisesRegex(ValueError, "runs into cabinet F1-02"):
+            self.build(self.hall(drop_rack=False))
+
+    def test_the_mesher_builds_one_blocked_zone_and_the_walls(self):
+        from aicfd import case
+
+        model, _ = self.build(self.hall())
+        topo = case.topo_set_dict(model)
+        self.assertIn("name    obstacles;", topo)
+        self.assertEqual(topo.count("source  boxToCell;\n        box     (8 1 0) (8.4 1.4 6);"), 1)
+        self.assertIn("sealed", [zone for zone, _p, _h in case.wall_plan(model)])
+        fv = case.fv_options(model)
+        self.assertIn("cellZone        obstacles;", fv)
+        self.assertIn(f"({M.OBSTACLE_D:g} {M.OBSTACLE_D:g} {M.OBSTACLE_D:g})", fv)
+        self.assertNotIn("F1-02Heat", fv)
+
+    def test_the_export_and_the_warnings_carry_them(self):
+        model, _ = self.build(self.hall())
+        self.assertTrue(any("Solid obstacles: 1 column, 1 sealed" in w for w in model.warnings))
+
+
+class HeatInATopBandTest(ReaderTest):
+    """A network cabinet's load is released at its top (ADR-144)."""
+
+    def build_band(self, band):
+        spec = sidecar(self.write(fanwall_hall()))
+        spec["racks"]["heat_top_m"] = {"F2-01": band}
+        return M.build_model(spec)
+
+    def test_the_cabinet_is_two_zones_and_the_heat_is_in_the_top_one(self):
+        from aicfd import case
+
+        model = self.build_band(0.6)
+        rack = next(r for r in model.racks if r.id == "F2-01")
+        self.assertAlmostEqual(rack.heat_box.lo[2], 1.6)
+        zones = case.rack_zones(rack)
+        self.assertEqual([z for z, _b in zones], ["F2-01", "F2-01_heat"])
+        self.assertAlmostEqual(zones[0][1].hi[2], 1.6)
+        fv = case.fv_options(model)
+        self.assertIn("F2-01Porosity", fv)
+        self.assertIn("F2-01_heatPorosity", fv)
+        heat = fv[fv.index("F2-01Heat"):]
+        self.assertIn("cellZone        F2-01_heat;", heat[:400])
+        # every other cabinet is one zone with its heat over its height
+        other = next(r for r in model.racks if r.id == "F2-02")
+        self.assertEqual(case.rack_zones(other), [("F2-02", other.box)])
+
+    def test_a_band_off_the_mesh_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "not on the 0.20 m mesh"):
+            self.build_band(0.5)
+
+    def test_a_band_as_tall_as_the_cabinet_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "less than all of it"):
+            self.build_band(2.2)
+
+    def test_a_cabinet_the_drawing_does_not_have_is_refused(self):
+        spec = sidecar(self.write(fanwall_hall()))
+        spec["racks"]["heat_top_m"] = {"F9-99": 0.6}
+        with self.assertRaisesRegex(ValueError, "F9-99"):
+            M.build_model(spec)

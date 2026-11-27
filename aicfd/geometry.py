@@ -506,6 +506,16 @@ def build(spec: dict) -> Model:
                 raise ValueError(f"{path.name}: {s.name} runs into cabinet {r.id}; an obstacle stands beside "
                                  f"the cabinets, never through one")
         obstacles.append(Obstacle(s.id, s.box, s.attr or "obstacle"))
+        if s.attr == "sealed":
+            # Walls on the two faces on the row line, front and back: the
+            # block touches the cold side and the hot aisle there, and a block
+            # alone passes air through the cell where its side meets its back
+            # (ADR-143). Its sides are the row's own end walls, or the room.
+            others = tuple(k for k in range(3) if k != across)
+            tag = re.sub(r"[^A-Za-z0-9]", "_", s.id)
+            for face, at in (("front", s.lo[across]), ("back", s.hi[across])):
+                panels.append(Panel(f"sealed_{tag}_{face}", "wall", axis=across, position=at,
+                                    extent=tuple((s.lo[k], s.hi[k]) for k in others)))
     # A ROW IS WHAT THE CONVERTER NAMED: the cabinets sharing a band, a front
     # and a row id (`F13-01`..`F13-13` are row F13, whatever the gaps between
     # them). Cabinets whose ids name no row are grouped by band and split at

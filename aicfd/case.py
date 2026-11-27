@@ -250,6 +250,12 @@ WALL_GROUPS = (
     # its own -- and a side that is built and never meshed is a hole, which is
     # the fault this list has been caught by five times (ADR-110).
     ("containment_side", "containment_side"),
+    # A POSITION CLOSED AND SEALED: a solid block with a wall on each face that
+    # lies on the row line. The block alone passed air through the one cell
+    # at its corner where the cold room meets the hot aisle -- 45 % of the
+    # plant's air in a test hall -- and walls on the faces that touch the two
+    # aisles leave no such cell (ADR-143).
+    ("sealed", "sealed"),
 )
 
 

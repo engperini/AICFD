@@ -6072,8 +6072,10 @@ different pressures -- the corner of a sealed position at the end of a row,
 cold room on its side and hot aisle at its back -- passes air through that one
 cell. In the test hall, at a 180 Pa difference, it took 45 % of the plant's
 air. A column standing in one region does not see the difference; a sealed
-position does, and is closed by walls on its row-line faces (to be added with
-this decision before any hall runs with sealed positions).
+position does, and so a `sealed` obstacle also carries a wall on each of its
+two row-line faces, front and back. With them the test hall's racks took 99 %
+of the plant's air again, the sealed position 0,0 m/s inside, and the
+rack-resistance check read what it read with a cabinet there.
 
 
 ## ADR-144 — A cabinet's heat may be released in a top band
