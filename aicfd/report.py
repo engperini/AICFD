@@ -1416,18 +1416,29 @@ def _layout_section(doc, export: Export, drawn: dict) -> None:
     zero = sum(1 for r in racks if not r.get("load_w"))
     widths = sorted({round(r["hi"][0] - r["lo"][0], 2) for r in racks})
     rows = model.get("rows") or []
-    per_row = len(rows[0]["racks"]) if rows else 0
+    counts = sorted({len(r["racks"]) for r in rows})
+    per_row = counts[0] if counts else 0
 
     _heading(doc, "Basis of design — rack distribution", 2)
-    _para(doc,
-          f"{len(racks)} cabinet positions stand in {len(rows)} rows of "
-          f"{per_row}"
-          + (f", in {len(model.get('blocks') or [])} blocks along the row"
-             if len(model.get("blocks") or []) > 1 else "")
-          + f". Each row is built from one typical row, so every row of the "
-          f"hall carries the same pattern of widths and loads; a position that "
-          f"disagrees with it says so on its own.",
-          size=9.5, colour=SECOND)
+    if len(counts) > 1:
+        # A DRAWN HALL has no typical row: rows of different lengths, each
+        # position where the layout puts it. Saying every row repeats one
+        # pattern would be false of the room on the drawing.
+        _para(doc,
+              f"{len(racks)} cabinet positions stand in {len(rows)} rows of "
+              f"{counts[0]} to {counts[-1]}, each where the layout drawing "
+              f"puts it, with its own width and load.",
+              size=9.5, colour=SECOND)
+    else:
+        _para(doc,
+              f"{len(racks)} cabinet positions stand in {len(rows)} rows of "
+              f"{per_row}"
+              + (f", in {len(model.get('blocks') or [])} blocks along the row"
+                 if len(model.get("blocks") or []) > 1 else "")
+              + f". Each row is built from one typical row, so every row of the "
+              f"hall carries the same pattern of widths and loads; a position that "
+              f"disagrees with it says so on its own.",
+              size=9.5, colour=SECOND)
     _cage_split(doc, export)
     _table(doc, ["What stands in the row", "How many", "Detail"], [
         ("Cabinets carrying load", f"{len(racks) - zero}",
@@ -2340,12 +2351,21 @@ def _conclusions(doc, export: Export) -> None:
     off = _off_units(export)
     if off:
         installed = len(export.model.get("fans") or [])
+        # THE AIRFLOW THEY RUN AT, which is the rated one only when the case
+        # does not set its own: a plant turned down to share a hall's air
+        # between the units running is not at its datasheet airflow.
+        per_unit = (model.get("operating") or {}).get("unit_airflow_m3h")
+        selected = ((export.equipment.design or {}).get("airflow_m3h")
+                    if export.equipment else None)
+        at = ("at their own rated airflow"
+              if not per_unit or not selected or abs(per_unit - selected) < 1
+              else f"at {_num(per_unit, 0)} m³/h each, {per_unit / selected * 100:.0f} % "
+                   f"of the {_num(selected, 0)} m³/h they were selected at")
         findings.append(
             f"This is an N−{len(off)} scenario: {', '.join(off)} "
             f"{'is' if len(off) == 1 else 'are'} out of service and the "
             f"remaining {installed - len(off)} of {installed} units carry the "
-            f"hall at their own rated airflow. Every figure below is that "
-            f"plant's."
+            f"hall {at}. Every figure below is that plant's."
         )
     if margin >= 0:
         findings.append(

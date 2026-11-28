@@ -1624,6 +1624,8 @@ class TheReportSaysWhichUnitsAreOutOfServiceTest(unittest.TestCase):
         said = inspect.getsource(report._conclusions)
         self.assertIn("This is an N−{len(off)} scenario", said)
         self.assertIn('if not f.get("off")]', said)
+        # A plant turned down is not at its rated airflow, and says so.
+        self.assertIn("m³/h they were selected at", said)
 
 
 @unittest.skipUnless(HAVE_EXTRAS, "python-docx and matplotlib are not installed")
@@ -1695,6 +1697,45 @@ class DrawingsTest(unittest.TestCase):
     def test_a_result_without_drawings_has_no_such_section(self):
         plain = "\n".join(p.text for p in self.plain.paragraphs)
         self.assertNotIn("the drawings the model was built from", plain)
+
+
+class ADrawnHallHasNoTypicalRowTest(unittest.TestCase):
+    """Rows of different lengths are what the drawing holds, and the report
+    says so rather than claiming every row repeats one pattern."""
+
+    def text_of(self, rows_of):
+        import json
+        import shutil
+
+        from docx import Document
+
+        from aicfd.report import build
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        export = Path(tmp.name) / "export"
+        shutil.copytree(RESULT, export)
+        payload = json.loads((export / "viewer.json").read_text())
+        rows_of(payload["model"]["rows"])
+        (export / "viewer.json").write_text(json.dumps(payload))
+        doc = Document(str(build(export, Path(tmp.name) / "r.docx")))
+        return "\n".join(p.text for p in doc.paragraphs)
+
+    def test_rows_of_different_lengths_are_described_as_drawn(self):
+        def uneven(rows):
+            rows[0]["racks"] = rows[0]["racks"][:-1]
+
+        text = self.text_of(uneven)
+        self.assertIn("each where the layout drawing puts it", text)
+        self.assertNotIn("one typical row", text)
+
+    def test_rows_of_one_length_keep_the_typical_row(self):
+        def even(rows):
+            n = min(len(r["racks"]) for r in rows)
+            for r in rows:
+                r["racks"] = r["racks"][:n]
+
+        self.assertIn("one typical row", self.text_of(even))
 
 
 class AFigureStaysOnThePageTest(unittest.TestCase):
