@@ -6098,3 +6098,24 @@ check read the same 78 % with and without the band, and the energy closed.
 **Cost accepted.** The two zones share one calibration, so the air divides
 between them by area as it does through one cabinet; what the band changes is
 where the heat enters the air, not how much air crosses it.
+
+
+## ADR-145 — A drawn hall may calibrate each cabinet at its own load
+
+**Decision.** `racks.resistance_at: own` calibrates every loaded cabinet's
+porous resistance at its own load (`resistance_kw` = its air load) instead of
+the hall's standard load (`racks.load_kw`, ADR-054). A cabinet at zero load
+keeps the standard calibration. `standard` stays the default.
+
+**Why.** The racks are passive resistances: at one pressure difference across
+a row, the air divides between cabinets by their resistance. Held to one
+standard load, a 4,8 kW-to-air network rack 0,8 m wide took more air than a
+9 kW liquid server rack 0,6 m wide beside it, and a 12 kW network rack less:
+in a hybrid hall the rise across the cabinets came out 6,4 K on the first and
+13,9 K on the last, where a specification asked for each type's own airflow by
+heat balance. Calibrated at its own load, each cabinet draws its own share,
+and the rack-resistance check already holds each one to its own curve
+(ADR-142).
+
+**Cost accepted.** ADR-054's reason stands for the closed-form check of a hall
+of one row type; it is why `standard` remains the default and `own` is asked for.

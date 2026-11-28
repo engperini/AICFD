@@ -811,3 +811,29 @@ class HeatInATopBandTest(ReaderTest):
         spec["racks"]["heat_top_m"] = {"F9-99": 0.6}
         with self.assertRaisesRegex(ValueError, "F9-99"):
             M.build_model(spec)
+
+
+class EachCabinetAtItsOwnLoadTest(ReaderTest):
+    """`racks.resistance_at: own` calibrates each cabinet at its own airflow (ADR-145)."""
+
+    def test_standard_holds_every_cabinet_to_the_halls_load(self):
+        model, _ = self.build(fanwall_hall())
+        self.assertEqual({r.resistance_kw for r in model.racks}, {5.0})
+
+    def test_own_calibrates_each_loaded_cabinet_at_its_load(self):
+        spec = sidecar(self.write(fanwall_hall()))
+        spec["racks"]["resistance_at"] = "own"
+        spec["racks"]["loads"] = {"F1-01": 10.0, "F1-02": 2.0, "A01": 0}
+        model = M.build_model(spec)
+        by = {r.id: r for r in model.racks}
+        self.assertEqual(by["F1-01"].resistance_kw, 10.0)
+        self.assertEqual(by["F1-02"].resistance_kw, 2.0)
+        self.assertEqual(by["F2-01"].resistance_kw, 5.0)
+        # the same face and depth: the lighter cabinet resists more
+        self.assertGreater(by["F1-02"].darcy_forchheimer()[1], by["F1-01"].darcy_forchheimer()[1])
+
+    def test_a_word_it_does_not_know_is_refused(self):
+        spec = sidecar(self.write(fanwall_hall()))
+        spec["racks"]["resistance_at"] = "own load"
+        with self.assertRaisesRegex(ValueError, "resistance_at"):
+            M.build_model(spec)

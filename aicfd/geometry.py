@@ -437,6 +437,16 @@ def build(spec: dict) -> Model:
     supply_c = float(fan.get("supply_temp_c", 20.0))
     rho = air_density(site_pressure(altitude), supply_c)
     cfm = float(R.get("airflow_cfm_per_kw", CFM_PER_KW))
+    # WHICH AIRFLOW EACH CABINET'S RESISTANCE IS CALIBRATED AT. `standard`, the
+    # default, holds every cabinet to the hall's standard load (ADR-054): the
+    # air then divides between cabinets by their face area. `own` calibrates
+    # each loaded cabinet at its own load, so at one pressure difference each
+    # draws its own airflow -- what a hall of very different cabinets (a
+    # 9 kW-to-air liquid rack beside a 4,8 kW network rack) asks for (ADR-145).
+    resistance_at = str(R.get("resistance_at", "standard")).strip().lower()
+    if resistance_at not in ("standard", "own"):
+        raise ValueError(f"racks.resistance_at: {resistance_at!r}; `standard` (the hall's load, ADR-054) or `own` "
+                         f"(each cabinet's own load, ADR-145)")
     racks: list[Rack] = []
     fronts: dict[str, int] = {}
     # WHICH WAY THE ROWS RUN. A front of `+y` or `-y` is a row that runs along
@@ -468,7 +478,9 @@ def build(spec: dict) -> Model:
         # would make the field and the form disagree by the square of the
         # flow ratio (ADR-054).
         racks.append(Rack(s.id, s.box, kw, airflow_axis=across, airflow_sign=-1 if s.attr[0] == "+" else 1,
-                          cfm_per_kw=cfm, resistance_kw=default_kw, rho=rho))
+                          cfm_per_kw=cfm,
+                          resistance_kw=kw if (resistance_at == "own" and kw > 0) else default_kw,
+                          rho=rho))
         fronts[s.id] = -1 if s.attr[0] == "+" else 1
     if not racks:
         raise ValueError(f"{path.name}: no `rack:` solid; nothing to cool")
