@@ -6119,3 +6119,27 @@ and the rack-resistance check already holds each one to its own curve
 
 **Cost accepted.** ADR-054's reason stands for the closed-form check of a hall
 of one row type; it is why `standard` remains the default and `own` is asked for.
+
+## ADR-146 — The rack check reads the flow inside the cabinet
+
+**Decision.** `rack_curve_agreement` takes each cabinet's flow from the cells
+inside it -- the mean over its depth slices of the velocity along the flow
+axis -- and keeps the drop where ADR-142 put it, between the free planes half
+a cell either side of the row. The planes' flow remains only as the fallback
+for a cabinet shallower than one cell.
+
+**Why.** In the free cell next to a row the cell-centre velocity is smeared
+along the row between neighbours of different resistance. A hybrid hall,
+each cabinet calibrated at its own load (ADR-145), with 4,8 kW-to-air network
+racks between 9 kW liquid-cooled servers, read at the planes 31% more air
+through the network racks than passed through them and 12% more through the
+hall than the units supplied; held to their curves at that flow, the check
+failed at 74% (rows 69% to 81%). Inside the porous zone the flow is uniform:
+every type passed 1,28 times its own airflow, the racks together carried the
+units' air to 3%, and the field's 41,0 Pa across the rows sat on the curves'
+40,8 Pa at that flow. The field was right; the sampling was not.
+
+**Cost accepted.** A cabinet with a hole through it still shows, because its
+drop leaves its curve at the flow that crosses it, but a leak AROUND a cabinet
+-- between it and its neighbour -- is no longer counted in its flow. That is
+`sealed_envelope`'s and the blank panels' business, not this check's.

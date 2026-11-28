@@ -1248,6 +1248,18 @@ def rack_curve_agreement(model: Model, grid: dict) -> dict | None:
     on its own curve, and a mean 34% above the form (ADR-142). A cabinet that
     does not resist as built -- a hole, a wrong coefficient -- still shows:
     its drop leaves its own curve whatever share of the air it takes.
+
+    THE FLOW IS READ INSIDE THE CABINET, the drop outside it. In the free cell
+    next to a row the cell-centre velocity is smeared along the row between
+    cabinets of different resistance: in a hybrid hall where 4,8 kW network
+    racks stand between 9 kW servers, each calibrated at its own load, the
+    planes gave the network racks 31% more air than passed through them and
+    the hall 12% more than the units supplied, and the check failed at 74%.
+    Inside the porous zone the flow is uniform and is what the cabinet passes:
+    every type at 1,28 times its own airflow, the units' air to 3%, and the
+    field drop on the curve to 1% (ADR-146). The pressure planes stay where
+    they were: the aisles' pressure is even, and the drop across a row is the
+    difference between them.
     """
     if not model.rows:
         return None
@@ -1258,10 +1270,26 @@ def rack_curve_agreement(model: Model, grid: dict) -> dict | None:
     face = model.cell(along) * model.cell(2)
     levels = np.where((coords[2] >= low) & (coords[2] <= top))[0]
 
+    def runs_of(span: tuple[float, float]):
+        return np.where((coords[along] > span[0] + 1e-6) & (coords[along] < span[1] - 1e-6))[0]
+
     def cells(position: float, span: tuple[float, float]):
-        runs = np.where((coords[along] > span[0] + 1e-6) & (coords[along] < span[1] - 1e-6))[0]
+        runs = runs_of(span)
         picks = {along: runs, across: [int(np.argmin(abs(coords[across] - position)))], 2: levels}
         return np.ix_(picks[2], picks[1], picks[0]), runs.size
+
+    def through(rack) -> float | None:
+        """The air through the cabinet: its depth slices' flow, averaged."""
+        inside = np.where((coords[across] > rack.box.lo[across] + 1e-6)
+                          & (coords[across] < rack.box.hi[across] - 1e-6))[0]
+        runs = runs_of((rack.box.lo[along], rack.box.hi[along]))
+        if not inside.size or not runs.size:
+            return None
+        picks = {along: runs, across: inside, 2: levels}
+        block = grid["U"][across][np.ix_(picks[2], picks[1], picks[0])]
+        depth = 1 if across == 1 else 2  # [k, j, i]: y is j, x is i
+        slices = block.sum(axis=tuple(a for a in (0, 1, 2) if a != depth))
+        return float(slices.mean()) * face
 
     field_sum = asked_sum = weight = 0.0
     rows = []
@@ -1274,8 +1302,10 @@ def rack_curve_agreement(model: Model, grid: dict) -> dict | None:
             if not n or rack.resistance_airflow_m3s <= 0:
                 continue
             drop = float(grid["p_rgh"][front].mean() - grid["p_rgh"][back].mean())
-            flow = row.front_sign * 0.5 * (float(grid["U"][across][front].sum())
-                                           + float(grid["U"][across][back].sum())) * face
+            inner = through(rack)
+            flow = (row.front_sign * inner if inner is not None else
+                    row.front_sign * 0.5 * (float(grid["U"][across][front].sum())
+                                            + float(grid["U"][across][back].sum())) * face)
             asked = RACK_PRESSURE_DROP * (flow / rack.resistance_airflow_m3s) ** 2 * np.sign(flow)
             row_field += drop * abs(flow)
             row_asked += asked * abs(flow)

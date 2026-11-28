@@ -1599,9 +1599,10 @@ class EachCabinetOnItsOwnCurveTest(unittest.TestCase):
                      "z": (np.arange(nz) + 0.5) * cz,
                      "p_rgh": np.zeros((nz, ny, nx)), "U": np.zeros((3, nz, ny, nx))}
 
-    def put(self, rack, row, share, scale=1.0):
+    def put(self, rack, row, share, scale=1.0, plane=1.0):
         """Give one cabinet `share` of its calibration flow and the drop its
-        curve asks for at it, times `scale`."""
+        curve asks for at it, times `scale`; the free cells either side of it
+        read `plane` times the flow that passes through it."""
         import numpy as np
 
         from aicfd import model as M
@@ -1622,7 +1623,10 @@ class EachCabinetOnItsOwnCurveTest(unittest.TestCase):
             picks = {along: runs, across: [j], 2: levels}
             index = np.ix_(picks[2], picks[1], picks[0])
             g["p_rgh"][index] = pressure
-            g["U"][across][index] = row.front_sign * speed
+            g["U"][across][index] = row.front_sign * speed * plane
+        inside = np.where((coords[across] > rack.box.lo[across]) & (coords[across] < rack.box.hi[across]))[0]
+        g["U"][across][np.ix_(levels, inside, runs) if across == 1 else np.ix_(levels, runs, inside)] = (
+            row.front_sign * speed)
 
     def test_rows_on_unequal_shares_agree_with_their_own_curves(self):
         from aicfd import post
@@ -1633,6 +1637,18 @@ class EachCabinetOnItsOwnCurveTest(unittest.TestCase):
         result = post.rack_curve_agreement(self.model, self.grid)
         self.assertAlmostEqual(result["ratio"], 1.0, places=3)
         self.assertEqual([round(r["ratio"], 3) for r in result["rows"]], [1.0, 1.0])
+
+    def test_the_flow_is_read_inside_the_cabinet_not_in_the_smeared_planes(self):
+        # The free cell next to a row smears the velocity between neighbours
+        # of different resistance: a network rack between servers read 31%
+        # more air at the planes than passed through it (ADR-146).
+        from aicfd import post
+
+        for row in self.model.rows:
+            for position, rack in enumerate(row.racks):
+                self.put(rack, row, 1.2, plane=1.31 if position % 2 else 0.9)
+        result = post.rack_curve_agreement(self.model, self.grid)
+        self.assertAlmostEqual(result["ratio"], 1.0, places=3)
 
     def test_a_cabinet_off_its_curve_still_shows(self):
         from aicfd import post
