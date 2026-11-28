@@ -6143,3 +6143,25 @@ units' air to 3%, and the field's 41,0 Pa across the rows sat on the curves'
 drop leaves its curve at the flow that crosses it, but a leak AROUND a cabinet
 -- between it and its neighbour -- is no longer counted in its flow. That is
 `sealed_envelope`'s and the blank panels' business, not this check's.
+
+## ADR-147 — The spread of a family of grilles takes each grille its own way
+
+**Decision.** `flow_spread` orients each surface of a family by the sign of its
+own net flux before pooling the faces, as `reverse_fraction` and
+`grille_pressure_drop` already do (ADR-080). The rated face velocity it divides
+by is then the sum of the surfaces' own nets over the faces.
+
+**Why.** A hall with a supply plenum on each side has its grilles in two walls
+whose faces point opposite ways: phi is positive through the west grilles and
+negative through the east ones. Pooled signed, the two cancelled. With every
+unit in service the net came out near nothing and a guard returned 1,0, which
+passed by accident; with two units lost on the west side, 27,5 kg/s west
+against 55 kg/s east read as a net of 27,5, a spread of 15,3, and a supply
+grille whose K asked 31 Pa of a field showing 3. Each grille its own way, the
+spread is 1,70 and the field sits at 89% of its K; the scenario with every
+unit running reads 1,18 and 93%.
+
+**Cost accepted.** A grille whose whole net flow runs backwards -- air going
+from the hall into the plenum through it -- is now counted forward in the
+spread. `reverse_fraction` reports it, and a plenum doing that has a fault
+the drop alone was never going to name.

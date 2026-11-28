@@ -1049,7 +1049,20 @@ def flow_spread(step: str | Path, prefix: str = "grille") -> float:
     # discharge and a plate at the end of the plenum are not the same plate.
     # Every face of the kind is one population, against the face velocity the
     # drawing rates them all at (ADR-119).
-    fluxes = [read_patch_field(phi_path, below) for below in names]
+    # EACH SURFACE THE WAY ITS OWN AIR GOES. A plenum on each side of the
+    # hall puts its grilles in two walls whose faces point opposite ways, so
+    # phi is positive through one and negative through the other. Summed
+    # signed, the two cancelled: an even split left a net of nothing and the
+    # guard below quietly returned 1,0, and a split of 27,5 against 55 kg/s
+    # with two units lost on one side read as a net of 27,5 and a spread of
+    # 15,3 on a supply that was 1,3 (ADR-147). `reverse_fraction` and
+    # `grille_pressure_drop` already orient each surface by its own flow
+    # (ADR-080); this does the same. One surface is unchanged: the spread
+    # squares every face, so a sign only matters through the net.
+    fluxes = []
+    for below in names:
+        each = read_patch_field(phi_path, below)
+        fluxes.append(each if each.sum() >= 0 else -each)
     flux = np.concatenate(fluxes) if fluxes else np.array([])
     net, gross = float(flux.sum()), float(np.abs(flux).sum())
     # A surface with no net flow has no rated face velocity to be measured

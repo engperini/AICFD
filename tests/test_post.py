@@ -1083,6 +1083,26 @@ class FlowSpreadTest(unittest.TestCase):
         self.write([-0.2] * 16)
         self.assertAlmostEqual(post.flow_spread(self.step, "supply"), 1.0, places=3)
 
+    def write_two(self, west, east):
+        field(self.step / "phi", "phi", "0", {
+            "supply1_below": list(west), "supply1_above": [-f for f in west],
+            "supply2_below": list(east), "supply2_above": [-f for f in east],
+        })
+
+    def test_grilles_in_opposite_walls_are_each_taken_their_own_way(self):
+        """A plenum on each side of the hall: the faces point opposite ways.
+
+        Evenly fed, the signed fluxes cancelled and the surface read as
+        passing nothing; with two units lost on one side, 1 against 2 read as
+        a net of 1 and a spread of fifteen (ADR-147). Taken each its own way,
+        an even split spreads by one and the uneven one by what it costs."""
+        self.write_two([0.2] * 8, [-0.2] * 8)
+        self.assertAlmostEqual(post.flow_spread(self.step, "supply"), 1.0, places=3)
+        self.write_two([0.1] * 8, [-0.2] * 8)
+        # sum|f| = 2,4, sum|f|f^2 = 0,072, rated = 2,4 / 16 = 0,15
+        self.assertAlmostEqual(post.flow_spread(self.step, "supply"),
+                               round(0.072 / 2.4 / 0.15**2, 3), places=3)
+
 
 class ResistanceVerdictTest(unittest.TestCase):
     """The closed form for THIS field, not for the drawing board (ADR-082)."""
