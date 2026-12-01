@@ -1738,6 +1738,43 @@ class ADrawnHallHasNoTypicalRowTest(unittest.TestCase):
         self.assertIn("one typical row", self.text_of(even))
 
 
+@unittest.skipUnless(HAVE_EXTRAS, "python-docx and matplotlib are not installed")
+class AUnitOutOfServiceIsCrossedOutTest(unittest.TestCase):
+    """A failure scenario reads as one on the drawing: the machine that is not
+    running carries a red X, and its name stays legible (ADR-148)."""
+
+    def test_the_unit_is_crossed_corner_to_corner_and_not_written_over(self):
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        from aicfd import figures
+
+        fig, ax = plt.subplots()
+        figures._fan_body(ax, 1.0, 2.0, 1.5, 4.0, off=True)
+        crosses = [line for line in ax.get_lines()
+                   if matplotlib.colors.same_color(line.get_color(), figures.BAD)]
+        self.assertEqual(len(crosses), 2)
+        ends = sorted(tuple(map(tuple, zip(*line.get_data()))) for line in crosses)
+        self.assertEqual(ends, [((1.0, 2.0), (2.5, 6.0)), ((1.0, 6.0), (2.5, 2.0))])
+        self.assertFalse([t for t in ax.texts if t.get_text() == "OFF"])
+        plt.close(fig)
+
+    def test_a_running_unit_is_not_crossed(self):
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        from aicfd import figures
+
+        fig, ax = plt.subplots()
+        figures._fan_body(ax, 1.0, 2.0, 1.5, 4.0)
+        self.assertFalse(ax.get_lines())
+        plt.close(fig)
+
+
 class AFigureStaysOnThePageTest(unittest.TestCase):
     """A converter's plan of a long hall is drawn upright, three times taller
     than wide, and at the report's 16 cm it ran 51 cm down an A4 page."""

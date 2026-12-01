@@ -6165,3 +6165,22 @@ unit running reads 1,18 and 93%.
 from the hall into the plenum through it -- is now counted forward in the
 spread. `reverse_fraction` reports it, and a plenum doing that has a fault
 the drop alone was never going to name.
+
+## ADR-148 — A unit out of service is crossed out on every drawing
+
+**Decision.** Every figure that draws the cooling units -- the field plans,
+the sections and the hall plan -- puts a red X, edged in white, corner to
+corner over a unit out of service, and lifts that unit's name above it in
+bold. The grey hatch and the word "OFF" written inside the machine are gone.
+
+**Why.** An engineer reading a failure scenario asked for an X where the
+machines failed. The hatch was there (ADR-129), but grey on a hot gallery's
+red it had to be looked for, and the unit's own tag ran into the word
+("FW-0OFF"); the hall plan, the first drawing in the report, showed the
+failed units exactly as the running ones. A cross is what a drawing office
+puts on a machine that is not running, and the white edge keeps it legible on
+a temperature field and on an empty plan alike.
+
+**Cost accepted.** A unit in reserve is crossed out the same as a failed one:
+the case says which units are off, not why. The report's decisions table
+says which it is.

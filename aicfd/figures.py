@@ -498,21 +498,43 @@ def fan_body_box(panel: dict, depth: float | None):
     return tuple(lo), tuple(hi)
 
 
+def _halo(width: float = 2.4):
+    import matplotlib.patheffects as effects
+
+    return effects.withStroke(linewidth=width, foreground="white")
+
+
+def _crossed_out(ax, x0, y0, dx, dy):
+    """A red X corner to corner over a unit out of service.
+
+    A cross is what a drawing office puts on a machine that is not running,
+    and it reads at a glance on any background: the white edge keeps it clear
+    of a hot gallery's red as well as of an empty white plan. It replaced a
+    grey hatch with "OFF" written in it, which the unit's own tag ran into
+    ("FW-0OFF") and which a reader had to look for (ADR-148).
+    """
+    import matplotlib.patheffects as effects
+
+    halo = [effects.Stroke(linewidth=4.2, foreground="white"), effects.Normal()]
+    for xs, ys in (([x0, x0 + dx], [y0, y0 + dy]), ([x0, x0 + dx], [y0 + dy, y0])):
+        ax.plot(xs, ys, color=BAD, linewidth=2.2, solid_capstyle="round",
+                path_effects=halo, zorder=6)
+
+
 def _fan_body(ax, x0, y0, dx, dy, off: bool = False):
     """The unit's envelope, set back into the gallery behind its face.
 
     Outlined rather than filled: it sits over a temperature field, and a
     translucent rectangle would tint the temperatures underneath it. A unit
-    OUT OF SERVICE is hatched through and marked, so the failure scenario is
-    legible on the drawing itself (ADR-129).
+    OUT OF SERVICE is crossed out, so the failure scenario is legible on the
+    drawing itself (ADR-129, ADR-148).
     """
     from matplotlib.patches import Rectangle
 
     if off:
         ax.add_patch(Rectangle((x0, y0), dx, dy, fill=False, edgecolor="0.35",
-                               linewidth=0.9, hatch="////"))
-        ax.text(x0 + dx / 2, y0 + dy / 2, "OFF", ha="center", va="center",
-                fontsize=5, color="0.25", fontweight="bold")
+                               linewidth=0.9))
+        _crossed_out(ax, x0, y0, dx, dy)
         return
     ax.add_patch(Rectangle((x0, y0), dx, dy, fill=False, edgecolor=FAN,
                            linewidth=0.7, linestyle=(0, (3, 2))))
@@ -599,13 +621,17 @@ def plan(export: Export, out: Path, z: float, title: str,
                    if panel["axis"] == 2 else at)
             if panel["axis"] == 2:
                 away = 0  # on the machine itself: it has a footprint to sit in
+            # A crossed-out unit keeps its name legible over the cross.
+            lifted = ({"zorder": 7, "fontweight": "bold", "color": INK,
+                       "path_effects": [_halo()]} if off else {})
             ax.annotate(
                 export.unit_tag(i),
                 xy=((lo + hi) / 2, mid) if turned else (mid, (lo + hi) / 2),
                 xytext=(0, away) if turned else (away, 0),
-                textcoords="offset points", fontsize=5.5, color=SECOND,
+                textcoords="offset points", fontsize=5.5,
                 ha="center" if turned else ("left" if away > 0 else "right"),
                 va=("bottom" if away > 0 else "top") if turned else "center",
+                **({"color": SECOND} | lifted),
             )
 
     labels = ("x — along the hall (m)", "y — across the hall (m)")
@@ -1124,11 +1150,16 @@ def geometry(export: Export, out: Path, axis: int, title: str,
                                "containment_door", "containment_side",
                                "containment_lid", "blank"):
         _containment_mark(ax, panel, h, v, color=CONTAINMENT, linewidth=0.9)
+    off = set(model.get("fans_off") or [])
     for panel in export.panels("fan"):
         # Seen from the side, a downflow unit is the machine between its two
         # faces; its footprint alone is a line on the deck (ADR-111).
         lo, hi = fan_body_box(panel, export.fan_depth) or (panel["lo"], panel["hi"])
         _outline(ax, lo, hi, h, v, edgecolor=FAN, linewidth=1.2)
+        if panel.get("name") in off and hi[h] - lo[h] > 1e-6 and hi[v] - lo[v] > 1e-6:
+            # The hall plan is the first drawing a reader meets, and a
+            # failure scenario has to read as one there too (ADR-148).
+            _crossed_out(ax, lo[h], lo[v], hi[h] - lo[h], hi[v] - lo[v])
     for panel in export.panels("grille", "supply_mesh", "plenum_opening", "tile_"):
         # A rectangle, not a line from one corner to the other: a z-normal
         # grille seen in plan IS a rectangle, and the diagonal it was drawn as
@@ -1146,7 +1177,9 @@ def geometry(export: Export, out: Path, axis: int, title: str,
             export.unit_tag(i),
             xy=((panel["lo"][h] + panel["hi"][h]) / 2,
                 (panel["lo"][v] + panel["hi"][v]) / 2),
-            ha="center", va="center", fontsize=5.5, color=FAN)
+            ha="center", va="center", fontsize=5.5, color=FAN,
+            **({"zorder": 7, "fontweight": "bold", "path_effects": [_halo()]}
+               if panel.get("name") in off else {}))
     # A NAME PER CABINET, or a name per ROW. 156 cabinets in a window the
     # width of the hall put 156 rotated labels on top of each other and left
     # the drawing unreadable -- and the question a hall-wide plan is read for
