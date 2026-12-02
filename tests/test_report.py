@@ -1775,6 +1775,34 @@ class AUnitOutOfServiceIsCrossedOutTest(unittest.TestCase):
         plt.close(fig)
 
 
+@unittest.skipUnless(HAVE_EXTRAS, "python-docx and matplotlib are not installed")
+@unittest.skipUnless((RESULT / "viewer.json").exists(), "no exported result")
+class ASectionDrawsOnlyTheUnitsItCutsTest(unittest.TestCase):
+    """Looking across the hall every unit of a gallery stands at the same x,
+    and each was drawn on every section: a plane through a running unit wore
+    the red X of the failed one beside it (ADR-149)."""
+
+    def drawn(self, at: float) -> list[tuple[float, float]]:
+        from unittest import mock
+
+        from aicfd import figures
+
+        export = figures.Export(RESULT)
+        bodies = []
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+                figures, "_fan_body",
+                side_effect=lambda ax, x0, y0, dx, dy, off=False: bodies.append((x0, dx))):
+            figures.section(export, Path(tmp) / "s.png", 1, at, "", "x")
+        return bodies
+
+    def test_a_plane_between_two_units_draws_none(self):
+        # units span y 2.4-5.1 and 7.2-9.9 in both galleries
+        self.assertEqual(self.drawn(6.0), [])
+
+    def test_a_plane_through_a_unit_draws_it_and_its_twin_across(self):
+        self.assertEqual(len(self.drawn(3.0)), 2)
+
+
 class AFigureStaysOnThePageTest(unittest.TestCase):
     """A converter's plan of a long hall is drawn upright, three times taller
     than wide, and at the report's 16 cm it ran 51 cm down an A4 page."""

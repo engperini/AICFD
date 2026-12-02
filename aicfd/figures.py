@@ -715,7 +715,9 @@ def section(export: Export, out: Path, normal: int, at: float, title: str,
                 continue
             _outline(ax, (lo[1], 0, lo[2]), (hi[1], 0, hi[2]), 0, 2,
                      edgecolor=FAN, linewidth=1.0)
-        else:
+        elif lo[1] - 1e-6 <= at <= hi[1] + 1e-6:
+            # Only the grille this plane passes through: a section down a hot
+            # aisle crosses none, and drew one at every plenum wall (ADR-149).
             ax.plot([panel["position"]] * 2, [lo[2], hi[2]],
                     color=FAN, linewidth=2.4, solid_capstyle="butt")
 
@@ -727,6 +729,16 @@ def section(export: Export, out: Path, normal: int, at: float, title: str,
         if normal == 0 and not vertical and not (
                 panel["lo"][0] - 1e-6 <= at <= panel["hi"][0] + 1e-6):
             continue  # this section does not pass through the machine
+        if normal == 1:
+            # LOOKING ACROSS THE HALL every unit of a gallery stands at the
+            # same x, so each one was drawn on every section -- and a plane
+            # through a running unit wore the red X of the failed one beside
+            # it (ADR-149). Only the machine the plane passes through is drawn.
+            box = fan_body_box(panel, depth)
+            y0, y1 = ((box[0][1], box[1][1]) if box
+                      else (panel["lo"][1], panel["hi"][1]))
+            if not min(y0, y1) - 1e-6 <= at <= max(y0, y1) + 1e-6:
+                continue
         lo, hi = (panel["lo"][h], panel["hi"][h])
         z0, z1 = panel["lo"][2], panel["hi"][2]
         if not vertical:

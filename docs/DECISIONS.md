@@ -6184,3 +6184,21 @@ a temperature field and on an empty plan alike.
 **Cost accepted.** A unit in reserve is crossed out the same as a failed one:
 the case says which units are off, not why. The report's decisions table
 says which it is.
+
+## ADR-149 — A section along the hall draws only the units and grilles it cuts
+
+**Decision.** A section looking across the hall (normal 1, a plane at a fixed
+y) draws a cooling unit only when the plane passes through the unit's body,
+and a supply grille only when the plane passes through the grille. The
+sections looking along the hall already did the same in x.
+
+**Why.** Every unit of a gallery stands at the same x, so looking across the
+hall all of them projected onto one outline and each was drawn on every
+section. Once a failed unit was crossed out (ADR-148), a plane down a hot
+aisle in front of a running unit wore the red X of the failed unit two bays
+away, which said the opposite of the result. The grilles had the same fault:
+a plane down a hot aisle, which crosses no grille, showed one at each plenum
+wall.
+
+**Cost accepted.** A section between two units shows none, so the gallery
+reads as empty there; the plan beside it says where the machines are.
